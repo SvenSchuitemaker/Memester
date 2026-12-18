@@ -288,10 +288,11 @@
   },
   {
     "title": "Ik val van de trap",
-    "year": null,
-    "clue": null,
-    "source": "https://www.youtube.com/results?search_query=Ik%20val%20van%20de%20trap%20meme",
-    "status": "needs_verification"
+    "year": 2020,
+    "clue": "😵 🪜 🤕",
+    "source": "https://www.youtube.com/watch?v=y86nrqJP4_g",
+    "status": "duplicate",
+    "duplicateOf": "Oeg, ik val van de trap af! (Timo Klop)"
   },
   {
     "title": "John Deere-trekker",
