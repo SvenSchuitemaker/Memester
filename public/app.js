@@ -302,6 +302,13 @@ function awardedTimeline() {
 }
 
 function videoControl({ embedded = false, autoplay = false } = {}) {
+  if (state.card.image) {
+    return `<div id="media">
+      <img class="meme-image" src="${safe(state.card.image)}" alt="${safe(state.card.title)}"
+        referrerpolicy="no-referrer">
+      <a class="text-button media-link" href="${safe(state.card.image)}" target="_blank" rel="noopener noreferrer">Open afbeelding</a>
+    </div>`;
+  }
   if (!state.card.video) {
     return state.card.source ? `<a class="text-button media-link" href="${safe(state.card.source)}"
       target="_blank" rel="noopener noreferrer">Bekijk de meme</a>` : '';

@@ -3,7 +3,7 @@ const { randomInt, randomUUID } = require('node:crypto');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
 const QRCode = require('qrcode');
-const deck = require('./deck');
+const { cards: deck, playableCards } = require('./catalog');
 const modes = ['video', 'draw'];
 const drawingMs = 30_000;
 const challengeMs = 7_000;
@@ -102,9 +102,9 @@ function seat(room, data) {
 }
 
 function gameDeck(teamCount) {
-  const clips = shuffle(deck.filter(card => card.video));
-  // Both rounds require an embeddable media clip, without repeating a card.
-  return clips.slice(0, teamCount * modes.length);
+  const media = shuffle(playableCards(deck));
+  // Both rounds require visual media, without repeating a card.
+  return media.slice(0, teamCount * modes.length);
 }
 
 function startRound(room) {
@@ -133,7 +133,7 @@ function advanceDrawing(room) {
 
 function memeUrl(card) {
   if (!card) return null;
-  const url = card.video ? 'https://www.youtube.com/watch?v=' + encodeURIComponent(card.video) : card.source;
+  const url = card.video ? 'https://www.youtube.com/watch?v=' + encodeURIComponent(card.video) : card.image || card.source;
   if (!url) return null;
   try {
     const parsed = new URL(url);
@@ -185,6 +185,7 @@ function view(room, token) {
     result: room.result,
     card: room.card && {
       video: reveal || publicPrompt || maySeePrompt ? room.card.video : undefined,
+      image: reveal || publicPrompt || maySeePrompt ? room.card.image : undefined,
       source: reveal || publicPrompt || maySeePrompt ? room.card.source : undefined,
       title: reveal || publicPrompt || maySeePrompt ? room.card.title : undefined,
       year: reveal ? room.card.year : undefined,
