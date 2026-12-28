@@ -24,4 +24,4 @@ Voor online spelen draai je het Node-proces op een webhost die `npm ci`, `npm st
 6. Het team op de juiste plek krijgt de kaart in zijn eigen tijdlijn. Bij een goede herlegging krijgt dat team ook zijn token terug. Bij gelijke jaartallen telt het vakje vóór de eerste kaart met dat jaar.
 7. Na de laatste beurt wint het team met de meeste verdiende kaarten. Gelijke scores leveren een gelijkspel op.
 
-De 24 kaarten staan in `deck.js`. De spelserver kiest per spel verschillende kaarten en reserveert clips voor de eerste twee rondes. YouTube moet bereikbaar zijn om de clips af te spelen.
+De 25 kaarten staan in `deck.js`. De spelserver kiest per spel verschillende kaarten en reserveert clips voor de eerste twee rondes. YouTube moet bereikbaar zijn om de clips af te spelen.
