@@ -4,7 +4,9 @@ const { readFileSync } = require('node:fs');
 const path = require('node:path');
 const QRCode = require('qrcode');
 const deck = require('./deck');
-const modes = ['emoji', 'video', 'draw', 'act'];
+const modes = ['video', 'draw'];
+const drawingMs = 30_000;
+const challengeMs = 7_000;
 
 const port = Number(process.env.PORT || 3000);
 const rooms = new Map();
@@ -101,16 +103,15 @@ function seat(room, data) {
 
 function gameDeck(teamCount) {
   const clips = shuffle(deck.filter(card => card.video));
-  const emoji = clips.splice(0, teamCount);
   const video = clips.splice(0, teamCount);
-  const performance = shuffle([...clips, ...deck.filter(card => !card.video)]);
-  return [...emoji, ...video, ...performance.slice(0, teamCount * 2)];
+  const drawing = shuffle([...clips, ...deck.filter(card => !card.video)]);
+  return [...video, ...drawing.slice(0, teamCount)];
 }
 
 function startRound(room) {
-  room.phase = 'place';
   room.round++;
   room.mode = modes[Math.floor((room.round - 1) / room.teams.length)];
+  room.phase = room.mode === 'draw' ? 'choose' : 'place';
   room.card = room.cards[room.round - 1];
   room.performer = null;
   room.roundTimeline = room.teams[room.turn].cards.slice();
@@ -122,6 +123,30 @@ function startRound(room) {
 function insertionSlot(timeline, year) {
   const slot = timeline.findIndex(card => card.year >= year);
   return slot === -1 ? timeline.length : slot;
+}
+
+function advanceDrawing(room) {
+  if (room.phase !== 'drawing' || Date.now() < room.deadline) return;
+  room.phase = 'place';
+  room.deadline = null;
+  publish(room);
+}
+
+function memeUrl(card) {
+  if (!card) return null;
+  const url = card.video ? 'https://www.youtube.com/watch?v=' + encodeURIComponent(card.video) : card.source;
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    return ['https:', 'http:'].includes(parsed.protocol) ? parsed.href : null;
+  } catch { return null; }
+}
+
+function mayShowMemeQr(room, token) {
+  return room.phase === 'reveal'
+    || (room.mode === 'video' && ['place', 'challenge'].includes(room.phase))
+    || (room.mode === 'draw' && room.phase === 'prepare'
+      && (token === room.performer || token === room.host));
 }
 
 function resolveRound(room) {
@@ -144,9 +169,11 @@ function resolveRound(room) {
 function view(room, token) {
   const you = room.players.get(token);
   const reveal = room.phase === 'reveal';
-  const privateRound = room.mode === 'draw' || room.mode === 'act';
+  const privateRound = room.mode === 'draw';
   const performer = room.players.get(room.performer);
-  const maySeePrompt = token === room.performer && privateRound && ['place', 'challenge'].includes(room.phase);
+  const isPerformer = Boolean(privateRound && performer && token === room.performer);
+  const maySeePrompt = isPerformer && room.phase === 'prepare';
+  const publicPrompt = room.mode === 'video' && ['place', 'challenge'].includes(room.phase);
   return {
     version: room.version, code: room.code, host: room.host === token,
     you, teams: room.teams.map(team => ({
@@ -154,15 +181,15 @@ function view(room, token) {
         .map(player => player.name),
     })),
     phase: room.phase, turn: room.turn, round: room.round, total: room.cards?.length, mode: room.mode,
-    performer: performer?.name, isPerformer: maySeePrompt,
+    performer: performer?.name, isPerformer,
+    canShowMemeQr: Boolean(mayShowMemeQr(room, token) && memeUrl(room.card)),
     roundTimeline: room.roundTimeline, placements: room.placements,
     deadline: room.deadline, now: Date.now(),
     result: room.result,
     card: room.card && {
-      clue: room.mode === 'emoji' ? room.card.clue : undefined,
-      video: reveal || room.mode === 'video' || maySeePrompt ? room.card.video : undefined,
-      source: reveal || maySeePrompt ? room.card.source : undefined,
-      title: reveal || maySeePrompt ? room.card.title : undefined,
+      video: reveal || publicPrompt || maySeePrompt ? room.card.video : undefined,
+      source: reveal || publicPrompt || maySeePrompt ? room.card.source : undefined,
+      title: reveal || publicPrompt || maySeePrompt ? room.card.title : undefined,
       year: reveal ? room.card.year : undefined,
     },
   };
@@ -174,16 +201,24 @@ function action(room, token, data) {
   if (data.action === 'start') {
     check(host && room.phase === 'lobby', 409, 'Je kunt het spel nu niet starten.');
     check(room.teams.every(team => [...room.players.values()].filter(player => player.team === team.id).length >= 2),
-      409, 'Elk team heeft minstens twee spelers nodig voor tekenen en uitbeelden.');
+      409, 'Elk team heeft minstens twee spelers nodig voor de tekenronde.');
     room.cards = gameDeck(room.teams.length);
     room.turn = 0;
     startRound(room);
   } else {
     check(data.round === room.round, 409, 'Deze ronde is voorbij.');
     if (data.action === 'perform') {
-      check(you?.team === room.turn && room.phase === 'place' && !room.performer
-        && (room.mode === 'draw' || room.mode === 'act'), 409, 'Je kunt de meme nu niet bekijken.');
+      check(you?.team === room.turn && room.phase === 'choose' && !room.performer
+        && room.mode === 'draw', 409, 'Je kunt de meme nu niet bekijken.');
       room.performer = token;
+      room.phase = 'prepare';
+    } else if (data.action === 'draw-start') {
+      check(room.mode === 'draw' && room.phase === 'prepare' && token === room.performer,
+        409, 'Alleen de tekenaar kan de tekentijd starten.');
+      room.phase = 'drawing';
+      room.deadline = Date.now() + drawingMs;
+      const timer = setTimeout(() => advanceDrawing(room), drawingMs);
+      timer.unref();
     } else if (data.action === 'next') {
       check(host && room.phase === 'reveal', 409, 'De volgende ronde is nog niet beschikbaar.');
       if (room.round < room.cards.length) {
@@ -198,13 +233,13 @@ function action(room, token, data) {
         400, 'Kies een vakje op de tijdlijn.');
       if (data.action === 'lock') {
         check(you && you.team === room.turn && room.phase === 'place', 409, 'Je team kan nu niet vastzetten.');
-        if (room.mode === 'draw' || room.mode === 'act') {
+        if (room.mode === 'draw') {
           check(room.performer && token !== room.performer, 409, 'Laat een radende teamgenoot de kaart plaatsen.');
         }
         room.placements.push({ team: you.team, slot: data.slot });
         room.phase = 'challenge';
-        room.deadline = Date.now() + 7000;
-        const timer = setTimeout(() => resolveRound(room), 7000);
+        room.deadline = Date.now() + challengeMs;
+        const timer = setTimeout(() => resolveRound(room), challengeMs);
         timer.unref();
       } else if (data.action === 'move') {
         check(you && you.team !== room.turn && room.phase === 'challenge' && Date.now() < room.deadline,
@@ -238,7 +273,7 @@ const server = createServer(async (req, res) => {
       return json(res, 201, { code: room.code, token: room.host });
     }
 
-    const route = /^\/api\/rooms\/([A-Z2-9]{5})\/(join|state|action|qr|leave)$/.exec(url.pathname);
+    const route = /^\/api\/rooms\/([A-Z2-9]{5})\/(join|state|action|qr|meme-qr|leave)$/.exec(url.pathname);
     check(route, 404, 'Deze pagina bestaat niet.');
     const [, code, endpoint] = route;
     const room = rooms.get(code);
@@ -268,13 +303,24 @@ const server = createServer(async (req, res) => {
       const svg = await QRCode.toString(joinUrl.href, { type: 'svg', margin: 4, errorCorrectionLevel: 'M' });
       return send(res, 200, 'image/svg+xml', svg);
     }
+    if (req.method === 'GET' && endpoint === 'meme-qr') {
+      advanceDrawing(room);
+      resolveRound(room);
+      const link = memeUrl(room.card);
+      check(Number(url.searchParams.get('round')) === room.round && link && mayShowMemeQr(room, token),
+        403, 'Deze meme is nu niet beschikbaar.');
+      const svg = await QRCode.toString(link, { type: 'svg', margin: 4, errorCorrectionLevel: 'M' });
+      return send(res, 200, 'image/svg+xml', svg);
+    }
     if (req.method === 'POST' && endpoint === 'action') {
       const data = await readJson(req);
+      advanceDrawing(room);
       resolveRound(room);
       action(room, token, data);
       return json(res, 200, view(room, token));
     }
     if (req.method === 'GET' && endpoint === 'state') {
+      advanceDrawing(room);
       resolveRound(room);
       room.touched = Date.now();
       return json(res, 200, view(room, token));

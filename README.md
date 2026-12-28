@@ -15,13 +15,11 @@ Voor online spelen draai je het Node-proces op een webhost die `npm ci`, `npm st
 1. De host kiest twee tot zes teams en maakt een lobby.
 2. Spelers openen de lobby via de QR-code of typen de lobbycode van vijf tekens in. Ze vullen hun naam in en kiezen een team.
 3. Start zodra elk team minstens twee spelers heeft. Elk team begint met 2010, 2015 en één herlegtoken.
-4. Er zijn vier rondes. Elk team speelt één beurt per ronde:
-   - **Emoji’s:** alleen de emoji-aanwijzing verschijnt. De memeclip wordt beschikbaar bij de onthulling.
-   - **Video:** speel de memeclip af. Het jaartal verschijnt bij de onthulling.
-   - **Tekenen:** één teamgenoot kiest **Ik ga tekenen**, bekijkt de meme privé en tekent op papier. De andere teamgenoten raden en plaatsen.
-   - **Uitbeelden:** één teamgenoot kiest **Ik ga uitbeelden**, bekijkt de meme privé en beeldt die uit. De andere teamgenoten raden en plaatsen.
+4. Er zijn twee rondes. Elk team speelt één beurt per ronde:
+   - **Meme bekijken:** bekijk de meme vooraf (video of QR-code) en plaats hem zonder het jaartal te zien.
+   - **Tekenen:** één teamgenoot kiest **Ik ga tekenen** en bekijkt de meme privé, eventueel via de QR-code. Zodra de tekenaar klaarstaat, start die de 30-secondenklok. De meme verdwijnt en de tekenaar tekent op papier. Na 30 seconden wordt de tijdlijn voor de radende teamgenoten vrijgegeven. Zij raden hardop welke meme het is en plaatsen de kaart; de tekenaar mag niet plaatsen.
 5. Het actieve team kiest een vakje en klikt op **Lock kaart**. Tijdens zeven seconden mogen andere teams met een herlegtoken een vrij vakje claimen. Iedere plaatsing blijft zichtbaar in de eigen teamkleur.
 6. Het team op de juiste plek krijgt de kaart in zijn eigen tijdlijn. Bij een goede herlegging krijgt dat team ook zijn token terug. Bij gelijke jaartallen telt het vakje vóór de eerste kaart met dat jaar.
 7. Na de laatste beurt wint het team met de meeste verdiende kaarten. Gelijke scores leveren een gelijkspel op.
 
-De 24 kaarten staan in `deck.js`. De spelserver kiest per spel verschillende kaarten en reserveert clips voor de eerste twee rondes. YouTube moet bereikbaar zijn om de clips af te spelen.
+De 24 kaarten staan in `deck.js`. De spelserver kiest per spel verschillende kaarten en reserveert clips voor de eerste ronde. De QR-code opent de originele memelink. Tijdens de voorbereiding van de tekenronde is de QR-code alleen zichtbaar voor de tekenaar en de host; andere spelers mogen hem niet scannen. Bij de onthulling is hij voor iedereen zichtbaar. YouTube moet bereikbaar zijn om de clips af te spelen.

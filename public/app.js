@@ -20,8 +20,12 @@ let renderedView;
 let renderedRound;
 let renderedPerformer;
 let renderedPrivate;
-const modes = ['emoji', 'video', 'draw', 'act'];
-const modeLabels = ['Emoji’s', 'Video', 'Tekenen', 'Uitbeelden'];
+let renderedPhase;
+let memeQrKey;
+let memeQrUrl;
+let memeQrRequest;
+const modes = ['video', 'draw'];
+const modeLabels = ['Meme bekijken', 'Tekenen'];
 
 function safe(value) {
   return String(value).replace(/[&<>"']/g, char => ({
@@ -190,7 +194,7 @@ function lobby() {
       </section>` : ''}
       <section class="panel roster"><h2>Teams</h2>${teamTiles(state.teams)}
         ${state.host ? `<button class="primary" data-command="start" ${ready ? '' : 'disabled'}>Start spel <span aria-hidden="true">→</span></button>
-        ${ready ? '' : '<p class="hint">Elk team heeft minstens twee spelers nodig voor tekenen en uitbeelden.</p>'}` : ''}
+        ${ready ? '' : '<p class="hint">Elk team heeft minstens twee spelers nodig voor de tekenronde.</p>'}` : ''}
       </section>
     </div>
   </section>`;
@@ -219,7 +223,7 @@ function timeline() {
   const cards = state.roundTimeline;
   const reveal = state.phase === 'reveal';
   const challenge = state.phase === 'challenge';
-  const privateRound = state.mode === 'draw' || state.mode === 'act';
+  const privateRound = state.mode === 'draw';
   const activeTeam = you?.id === team.id;
   const canPlace = state.phase === 'place' && activeTeam && !state.isPerformer && (!privateRound || state.performer);
   const hasPlaced = state.placements.some(placement => placement.team === you?.id);
@@ -249,8 +253,12 @@ function timeline() {
   };
   let hint = 'Wacht tot ' + teamName(team.id) + ' de kaart vastzet.';
   if (canPlace) hint = 'Kies een vakje. Bij een gelijk jaartal leg je de kaart vóór dat jaar.';
-  if (state.phase === 'place' && privateRound && activeTeam && !canPlace) {
-    hint = state.isPerformer ? 'Je teamgenoten plaatsen de kaart.' : 'Kies eerst wie de meme uitbeeldt of tekent.';
+  if (state.phase === 'choose') hint = 'Kies eerst wie de meme tekent.';
+  if (state.phase === 'prepare') hint = 'De tekenaar bekijkt de meme privé. De tijdlijn wordt na het tekenen actief.';
+  if (state.phase === 'drawing') hint = 'De tekenaar heeft 30 seconden. Daarna mag het team de kaart plaatsen.';
+  if (state.phase === 'place' && privateRound && activeTeam) {
+    hint = state.isPerformer ? 'Je teamgenoten raden de meme en plaatsen de kaart.'
+      : 'Raad hardop welke meme het is en kies de juiste plek op de tijdlijn.';
   }
   if (challenge) {
     hint = 'Andere teams kunnen een vrij vakje kiezen.';
@@ -268,7 +276,7 @@ function timeline() {
   }
   return `<section class="panel timeline-panel team-${team.color}">
     <div class="timeline-heading"><div><p class="eyebrow">Tijdlijn</p><h2><i></i>${teamName(team.id)}</h2></div>
-      ${challenge ? '<strong id="timer" class="timer" aria-label="Seconden over">7</strong>' : ''}
+      ${challenge || state.phase === 'drawing' ? `<strong id="timer" class="timer" aria-label="${challenge ? 'Herlegtijd' : 'Tekentijd'} in seconden">${challenge ? 7 : 30}</strong>` : ''}
     </div>
     <p class="hint">${hint}</p>
     ${you ? `<p class="token-count team-${you.color}"><i></i>Herlegtokens van jouw team<strong>${you.tokens}</strong></p>` : ''}
@@ -303,29 +311,46 @@ function videoControl() {
       target="_blank" rel="noopener noreferrer">Open op YouTube</a></div>`;
 }
 
+function memeQr() {
+  if (!state.canShowMemeQr) return '';
+  const onlyDrawer = state.mode === 'draw' && state.phase === 'prepare';
+  return `<div class="meme-qr">
+    <div class="qr"><img id="meme-qr-image" alt="QR-code naar deze meme" hidden></div>
+    <p class="hint">${onlyDrawer ? 'Alleen de tekenaar mag deze QR-code scannen.' : 'Scan om de meme te bekijken.'}</p>
+  </div>`;
+}
+
 function memePrompt() {
   if (state.phase === 'reveal') {
-    return `<h2>${safe(state.card.title)}</h2><p class="meme-year">${state.card.year}</p>${videoControl()}`;
+    return `<h2>${safe(state.card.title)}</h2><p class="meme-year">${state.card.year}</p>${videoControl()}${memeQr()}`;
   }
-  if (state.mode === 'emoji') {
-    return `<div class="meme-art" role="img" aria-label="Emoji-aanwijzing">${safe(state.card.clue)}</div>`;
+  if (state.mode === 'video') {
+    return `<h2>${safe(state.card.title)}</h2>${videoControl()}${memeQr()}
+      <p class="hint">Bekijk de meme en plaats hem in de tijdlijn.</p>`;
   }
-  if (state.mode === 'video') return videoControl();
-
-  const drawing = state.mode === 'draw';
-  if (state.isPerformer) {
-    return `<h2>${safe(state.card.title)}</h2>${videoControl()}
-      <p class="hint">${drawing ? 'Teken de meme op papier' : 'Beeld de meme uit'} en laat je teamgenoten raden.</p>`;
+  if (state.phase === 'choose') {
+    if (state.you?.team === state.turn) {
+      return `<p>Kies één tekenaar. Alleen diegene mag de meme bekijken.</p>
+        <button class="secondary" data-command="perform">Ik ga tekenen</button>`;
+    }
+    return '<p>Het team dat aan de beurt is kiest een tekenaar.</p>';
   }
-  if (state.performer) {
-    const action = drawing ? 'tekent de meme' : 'beeldt de meme uit';
-    return `<p>${safe(state.performer)} ${action}. Raad welke meme het is.</p>`;
+  if (state.phase === 'prepare') {
+    if (state.isPerformer) {
+      return `<h2>${safe(state.card.title)}</h2>${videoControl()}${memeQr()}
+        <p>Bekijk de meme privé, pak papier en start zodra je klaar bent.</p>
+        <button class="primary" data-command="draw-start">Start 30 seconden</button>`;
+    }
+    return `<p>${safe(state.performer)} bekijkt de meme privé.</p>${memeQr()}`;
   }
-  if (state.you?.team === state.turn) {
-    return `<p>Eén teamgenoot bekijkt de meme privé en ${drawing ? 'tekent' : 'beeldt uit'}.</p>
-      <button class="secondary" data-command="perform">${drawing ? 'Ik ga tekenen' : 'Ik ga uitbeelden'}</button>`;
+  if (state.phase === 'drawing') {
+    return state.isPerformer
+      ? '<h2>Teken nu!</h2><p>Je hebt 30 seconden om de meme op papier te tekenen.</p>'
+      : `<h2>${safe(state.performer)} tekent!</h2><p>Bekijk de tekening en probeer de meme te raden.</p>`;
   }
-  return '<p>Het team dat aan de beurt is kiest wie de meme privé bekijkt.</p>';
+  return state.isPerformer
+    ? '<h2>Tijd is om!</h2><p>Laat je teamgenoten raden en de kaart plaatsen.</p>'
+    : '<h2>Tijd is om!</h2><p>Welke meme is het? Raad hardop en plaats de kaart in de tijdlijn.</p>';
 }
 
 function game() {
@@ -339,7 +364,7 @@ function game() {
     </div>
     <div class="game-grid">
       <section class="panel meme-panel ${reveal ? 'revealed' : ''}">
-        <p class="eyebrow">${reveal ? (state.result.winner === null ? 'Verkeerd geplaatst' : 'Goed geplaatst') : state.isPerformer ? 'Privé voor jou' : 'De meme'}</p>
+        <p class="eyebrow">${reveal ? (state.result.winner === null ? 'Verkeerd geplaatst' : 'Goed geplaatst') : state.isPerformer && state.phase === 'prepare' ? 'Privé voor jou' : 'De meme'}</p>
         ${memePrompt()}
       </section>
       <div>${timeline()}${reveal ? awardedTimeline() : ''}</div>
@@ -349,10 +374,11 @@ function game() {
 
 function render() {
   leave.hidden = !session;
-  const activeGame = state && ['place', 'challenge', 'reveal'].includes(state.phase);
+  const activeGame = state && ['choose', 'prepare', 'drawing', 'place', 'challenge', 'reveal'].includes(state.phase);
   const sameRound = activeGame && renderedView === 'game' && renderedRound === state.round;
   const scroll = sameRound ? root.querySelector('.timeline').scrollLeft : 0;
-  if (sameRound && state.phase !== 'reveal'
+  const preserveMedia = state?.mode === 'video' && renderedPhase === 'place' && state.phase === 'challenge';
+  if (sameRound && state.phase !== 'reveal' && (renderedPhase === state.phase || preserveMedia)
     && renderedPerformer === state.performer && renderedPrivate === state.isPerformer) {
     const panel = root.querySelector('.timeline-panel');
     const next = document.createElement('template');
@@ -385,6 +411,8 @@ function render() {
   renderedRound = state?.round;
   renderedPerformer = state?.performer;
   renderedPrivate = state?.isPerformer;
+  renderedPhase = state?.phase;
+  syncMemeQr();
   if (state?.host && state.phase === 'lobby' && qrCode !== state.code) loadQr();
   updateTimer();
 }
@@ -406,12 +434,44 @@ async function loadQr() {
   }
 }
 
+function syncMemeQr() {
+  const img = document.querySelector('#meme-qr-image');
+  const key = img && session && state?.canShowMemeQr ? session.token + ':' + state.round : null;
+  if (key !== memeQrKey) {
+    if (memeQrUrl) URL.revokeObjectURL(memeQrUrl);
+    memeQrKey = key;
+    memeQrUrl = null;
+    memeQrRequest = null;
+  }
+  if (!key) return;
+  if (memeQrUrl) {
+    if (img.src !== memeQrUrl) img.src = memeQrUrl;
+    img.hidden = false;
+    return;
+  }
+  if (memeQrRequest) return;
+  const marker = {};
+  memeQrRequest = marker;
+  request(endpoint('meme-qr') + '?round=' + state.round, { token: session.token, raw: true })
+    .then(image => {
+      if (memeQrRequest !== marker || memeQrKey !== key) return;
+      memeQrUrl = URL.createObjectURL(image);
+      syncMemeQr();
+    })
+    .catch(() => {
+      if (memeQrRequest !== marker) return;
+      const current = document.querySelector('#meme-qr-image');
+      if (current) current.parentElement.textContent = 'QR-code niet beschikbaar';
+    })
+    .finally(() => { if (memeQrRequest === marker) memeQrRequest = null; });
+}
+
 function updateTimer() {
   const timer = document.querySelector('#timer');
   if (!timer) return;
   const seconds = Math.max(0, Math.ceil((state.deadline - Date.now() - clockOffset) / 1000));
   timer.textContent = seconds;
-  timer.style.setProperty('--progress', (seconds / 7) * 100 + '%');
+  timer.style.setProperty('--progress', (seconds / (state.phase === 'drawing' ? 30 : 7)) * 100 + '%');
 }
 
 async function openJoin(code) {
@@ -493,7 +553,7 @@ root.addEventListener('click', event => {
       navigator.clipboard.writeText(inviteLink()).then(() => tell('Uitnodigingslink gekopieerd.'))
         .catch(() => window.prompt('Kopieer de uitnodigingslink', inviteLink()));
     } else window.prompt('Kopieer de uitnodigingslink', inviteLink());
-  } else if (['start', 'next', 'lock', 'perform'].includes(command)) {
+  } else if (['start', 'next', 'lock', 'perform', 'draw-start'].includes(command)) {
     sendAction(command, command === 'lock' ? selection : undefined, button);
   }
 });
