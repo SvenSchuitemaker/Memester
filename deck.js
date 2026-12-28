@@ -25,4 +25,5 @@ module.exports = [
   { title: 'Never Gonna Give You Up (Rickroll)', year: 2007, clue: '🔗 🪤 🕺', video: 'dQw4w9WgXcQ' },
   { title: 'OK Go – Here It Goes Again', year: 2006, clue: '🏃 🎵 🔁', video: 'dTAAsCNK7RA' },
   { title: 'Oeg, ik val van de trap af! (Timo Klop)', year: 2020, clue: '😵 🪜 🤕', video: 'y86nrqJP4_g', source: 'https://www.youtube.com/watch?v=y86nrqJP4_g' },
+  { title: 'Jij wist het hè! (Fishanator)', year: 2022, clue: '🐟 👈 🤨', video: 'MiOriIkjYh0', source: 'https://www.youtube.com/watch?v=MiOriIkjYh0' },
 ];
