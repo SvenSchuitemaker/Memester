@@ -63,7 +63,7 @@ test('two rounds, private preparation, 30-second drawing and meme QR', async t =
     if (round <= 2) {
       assert.equal(current.mode, 'video');
       assert.equal(current.phase, 'place');
-      assert.ok(current.card.video);
+      assert.ok(current.card.video || current.card.image);
       assert.equal(current.card.year, undefined);
       assert.equal(current.canShowMemeQr, false);
       assert.equal((await qr(hostToken, round)).status, 403);
@@ -86,8 +86,8 @@ test('two rounds, private preparation, 30-second drawing and meme QR', async t =
       assert.equal((await qr(hostToken, round)).status, 403);
       assert.deepEqual((await state(hostToken)).card, {});
       const drawerQr = await qr(drawer, round);
-      const url = privateState.card.video ? 'https://www.youtube.com/watch?v=' + privateState.card.video : privateState.card.source;
-      assert.equal(drawerQr.data, await QRCode.toString(url, { type: 'svg', margin: 4, errorCorrectionLevel: 'M' }));
+      const url = privateState.card.video ? 'https://www.youtube.com/watch?v=' + privateState.card.video : privateState.card.image || privateState.card.source;
+      assert.equal(drawerQr.data, await QRCode.toString(new URL(url).href, { type: 'svg', margin: 4, errorCorrectionLevel: 'M' }));
       assert.equal((await action(guesser, round, 'lock', 0)).status, 409);
       assert.equal((await action(guesser, round, 'draw-start')).status, 409);
       const drawing = await action(drawer, round, 'draw-start');
@@ -158,4 +158,41 @@ test('host embeds the video directly in round one; drawer controls a large host 
   const hostTimer = box.memePrompt();
   assert.match(hostTimer, /id="timer" class="timer host-drawing-timer"/);
   assert.doesNotMatch(hostTimer, /<iframe/);
+});
+
+test('spreadsheet catalog contains all rows and deals unique direct media', () => {
+  const source = require('../spreadsheet-memes.json');
+  const { cards, playableCards, mergeCatalog } = require('../catalog');
+  assert.equal(source.length, 245);
+  assert.equal(source.filter(card => card.image).length, 29);
+  assert.equal(source.filter(card => card.video).length, 203);
+  const playable = playableCards(cards);
+  assert.ok(playable.length >= 231);
+  const keys = playable.map(card => card.video || card.image);
+  assert.equal(new Set(keys).size, keys.length);
+  assert.equal(playable.find(card => card.title === 'Mand!').year, 2019);
+  assert.equal(playable.find(card => card.title === 'Rickroll – Never Gonna Give You Up').year, 1987);
+  assert.ok(!playable.some(card => card.title === 'New Kids – Bounty in de frituur'));
+  assert.ok(cards.some(card => card.title === 'New Kids – Bounty in de frituur'));
+  assert.equal(mergeCatalog([{title:'Meme!',year:2000,video:'abcdefghijk'}],
+    [{title:'Meme',year:1999,video:'different00'}]).length, 1);
+});
+
+test('direct images are rendered on the host and for the private drawer', () => {
+  const { readFileSync } = require('node:fs');
+  const vm = require('node:vm');
+  const app = readFileSync(path.join(__dirname, '../public/app.js'), 'utf8');
+  const helpers = app.slice(app.indexOf('function videoControl('), app.indexOf('function game()'));
+  const box = { state: null, safe: String };
+  vm.createContext(box);
+  vm.runInContext(helpers, box);
+  const card = { title: 'Image meme', image: 'https://example.com/image.jpg' };
+  box.state = { host:true, phase:'place', mode:'video', card, canShowMemeQr:false };
+  assert.match(box.memePrompt(), /<img class="meme-image"/);
+  assert.doesNotMatch(box.memePrompt(), /meme-qr-image/);
+  box.state = { mode:'draw', phase:'prepare', isPerformer:true, card, canShowMemeQr:true };
+  assert.match(box.memePrompt(), /<img class="meme-image"/);
+  assert.match(box.memePrompt(), /Begin tekenen/);
+  box.state = { mode:'draw', phase:'prepare', host:true, performer:'Player', card:{} };
+  assert.doesNotMatch(box.memePrompt(), /<img/);
 });
