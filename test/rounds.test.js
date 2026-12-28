@@ -65,11 +65,9 @@ test('two rounds, private preparation, 30-second drawing and meme QR', async t =
       assert.equal(current.phase, 'place');
       assert.ok(current.card.video);
       assert.equal(current.card.year, undefined);
-      assert.equal(current.canShowMemeQr, true);
-      const image = await qr(hostToken, round);
-      assert.equal(image.status, 200);
-      assert.equal(image.data, await QRCode.toString('https://www.youtube.com/watch?v=' + current.card.video,
-        { type: 'svg', margin: 4, errorCorrectionLevel: 'M' }));
+      assert.equal(current.canShowMemeQr, false);
+      assert.equal((await qr(hostToken, round)).status, 403);
+      assert.equal((await qr(guesser, round)).status, 403);
     } else {
       assert.equal(current.mode, 'draw');
       assert.equal(current.phase, 'choose');
@@ -85,7 +83,8 @@ test('two rounds, private preparation, 30-second drawing and meme QR', async t =
       assert.deepEqual(publicState.card, {});
       assert.equal(publicState.canShowMemeQr, false);
       assert.equal((await qr(guesser, round)).status, 403);
-      assert.equal((await qr(hostToken, round)).status, 200);
+      assert.equal((await qr(hostToken, round)).status, 403);
+      assert.deepEqual((await state(hostToken)).card, {});
       const drawerQr = await qr(drawer, round);
       const url = privateState.card.video ? 'https://www.youtube.com/watch?v=' + privateState.card.video : privateState.card.source;
       assert.equal(drawerQr.data, await QRCode.toString(url, { type: 'svg', margin: 4, errorCorrectionLevel: 'M' }));
@@ -93,6 +92,10 @@ test('two rounds, private preparation, 30-second drawing and meme QR', async t =
       assert.equal((await action(guesser, round, 'draw-start')).status, 409);
       const drawing = await action(drawer, round, 'draw-start');
       assert.equal(drawing.data.phase, 'drawing');
+      const hostDrawing = await state(hostToken);
+      assert.equal(hostDrawing.phase, 'drawing');
+      assert.equal(hostDrawing.deadline, drawing.data.deadline);
+      assert.deepEqual(hostDrawing.card, {});
       assert.ok(drawing.data.deadline - drawing.data.now > 29_900);
       assert.ok(drawing.data.deadline - drawing.data.now <= 30_000);
       assert.deepEqual(drawing.data.card, {});
@@ -118,8 +121,41 @@ test('two rounds, private preparation, 30-second drawing and meme QR', async t =
     assert.ok(current.card.title && current.card.year);
     assert.ok(!titles.has(current.card.title));
     titles.add(current.card.title);
-    assert.equal((await qr(other, round)).status, 200);
+    assert.equal((await qr(other, round)).status, round <= 2 ? 403 : 200);
+    assert.equal((await qr(hostToken, round)).status, round <= 2 ? 403 : 200);
     assert.equal((await action(hostToken, round, 'next')).status, 200);
   }
   assert.equal((await state(hostToken)).phase, 'finished');
+});
+
+test('host embeds the video directly in round one; drawer controls a large host timer in round two', () => {
+  const { readFileSync } = require('node:fs');
+  const vm = require('node:vm');
+  const app = readFileSync(path.join(__dirname, '../public/app.js'), 'utf8');
+  // Evaluate the actual view functions, without connecting to YouTube or a browser.
+  const helpers = app.slice(app.indexOf('function videoControl('), app.indexOf('function game()'));
+  const box = { state: null, safe: String };
+  vm.createContext(box);
+  vm.runInContext(helpers, box);
+  const card = { title: 'Testmeme', video: 'example1234' };
+  const hostVideo = { host: true, phase: 'place', mode: 'video', card, canShowMemeQr: false };
+  box.state = hostVideo;
+  const hostView = box.memePrompt();
+  assert.match(hostView, /<iframe[^>]+youtube-nocookie\.com\/embed\/example1234/);
+  assert.match(hostView, /autoplay=1/);
+  assert.doesNotMatch(hostView, /meme-qr-image/);
+  box.state = { ...hostVideo, host: false };
+  assert.doesNotMatch(box.memePrompt(), /<iframe/);
+  box.state = { host: false, mode: 'draw', phase: 'choose', turn: 0, you: { team: 0 } };
+  assert.match(box.memePrompt(), /Ik ga tekenen/);
+  box.state = { mode: 'draw', phase: 'prepare', isPerformer: true, card, canShowMemeQr: true };
+  const drawer = box.memePrompt();
+  assert.match(drawer, /<iframe/);
+  assert.match(drawer, /data-command="draw-start">Begin tekenen/);
+  box.state = { host: true, mode: 'draw', phase: 'prepare', performer: 'Player', card: {} };
+  assert.doesNotMatch(box.memePrompt(), /<iframe|meme-qr-image|draw-start/);
+  box.state = { ...box.state, phase: 'drawing' };
+  const hostTimer = box.memePrompt();
+  assert.match(hostTimer, /id="timer" class="timer host-drawing-timer"/);
+  assert.doesNotMatch(hostTimer, /<iframe/);
 });

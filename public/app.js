@@ -276,7 +276,7 @@ function timeline() {
   }
   return `<section class="panel timeline-panel team-${team.color}">
     <div class="timeline-heading"><div><p class="eyebrow">Tijdlijn</p><h2><i></i>${teamName(team.id)}</h2></div>
-      ${challenge || state.phase === 'drawing' ? `<strong id="timer" class="timer" aria-label="${challenge ? 'Herlegtijd' : 'Tekentijd'} in seconden">${challenge ? 7 : 30}</strong>` : ''}
+      ${challenge || (state.phase === 'drawing' && !state.host) ? `<strong id="timer" class="timer" aria-label="${challenge ? 'Herlegtijd' : 'Tekentijd'} in seconden">${challenge ? 7 : 30}</strong>` : ''}
     </div>
     <p class="hint">${hint}</p>
     ${you ? `<p class="token-count team-${you.color}"><i></i>Herlegtokens van jouw team<strong>${you.tokens}</strong></p>` : ''}
@@ -301,13 +301,18 @@ function awardedTimeline() {
   </section>`;
 }
 
-function videoControl() {
+function videoControl({ embedded = false, autoplay = false } = {}) {
   if (!state.card.video) {
     return state.card.source ? `<a class="text-button media-link" href="${safe(state.card.source)}"
       target="_blank" rel="noopener noreferrer">Bekijk de meme</a>` : '';
   }
-  return `<div id="media"><button class="secondary" data-command="video">▶ Speel clip af</button>
-    <a class="text-button media-link" href="https://www.youtube.com/watch?v=${encodeURIComponent(state.card.video)}"
+  const id = encodeURIComponent(state.card.video);
+  const player = embedded
+    ? `<iframe src="https://www.youtube-nocookie.com/embed/${id}?${autoplay ? 'autoplay=1&amp;mute=1&amp;' : ''}playsinline=1"
+        title="Memeclip" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`
+    : '<button class="secondary" data-command="video">▶ Speel clip af</button>';
+  return `<div id="media">${player}
+    <a class="text-button media-link" href="https://www.youtube.com/watch?v=${id}"
       target="_blank" rel="noopener noreferrer">Open op YouTube</a></div>`;
 }
 
@@ -322,11 +327,13 @@ function memeQr() {
 
 function memePrompt() {
   if (state.phase === 'reveal') {
-    return `<h2>${safe(state.card.title)}</h2><p class="meme-year">${state.card.year}</p>${videoControl()}${memeQr()}`;
+    const showPlayer = state.mode === 'video' && state.host;
+    return `<h2>${safe(state.card.title)}</h2><p class="meme-year">${state.card.year}</p>${videoControl({ embedded: showPlayer })}${memeQr()}`;
   }
   if (state.mode === 'video') {
-    return `<h2>${safe(state.card.title)}</h2>${videoControl()}${memeQr()}
-      <p class="hint">Bekijk de meme en plaats hem in de tijdlijn.</p>`;
+    return state.host
+      ? `<h2>${safe(state.card.title)}</h2>${videoControl({ embedded: true, autoplay: true })}`
+      : `<h2>${safe(state.card.title)}</h2><p class="hint">Bekijk de meme op het hoofdscherm en plaats hem in de tijdlijn.</p>`;
   }
   if (state.phase === 'choose') {
     if (state.you?.team === state.turn) {
@@ -337,13 +344,18 @@ function memePrompt() {
   }
   if (state.phase === 'prepare') {
     if (state.isPerformer) {
-      return `<h2>${safe(state.card.title)}</h2>${videoControl()}${memeQr()}
+      return `<h2>${safe(state.card.title)}</h2>${videoControl({ embedded: true, autoplay: true })}
         <p>Bekijk de meme privé, pak papier en start zodra je klaar bent.</p>
-        <button class="primary" data-command="draw-start">Start 30 seconden</button>`;
+        <button class="primary" data-command="draw-start">Begin tekenen</button>${memeQr()}`;
     }
-    return `<p>${safe(state.performer)} bekijkt de meme privé.</p>${memeQr()}`;
+    return `<p>${safe(state.performer)} bekijkt de meme privé.</p><p>De timer start zodra de tekenaar op ‘Begin tekenen’ drukt.</p>`;
   }
   if (state.phase === 'drawing') {
+    if (state.host) {
+      return `<h2>${safe(state.performer)} tekent!</h2>
+        <div class="drawing-countdown"><strong id="timer" class="timer host-drawing-timer" aria-label="Tekentijd in seconden">30</strong><p>Seconden over</p></div>
+        <p>Na de tekentijd mag het team de meme raden en plaatsen.</p>`;
+    }
     return state.isPerformer
       ? '<h2>Teken nu!</h2><p>Je hebt 30 seconden om de meme op papier te tekenen.</p>'
       : `<h2>${safe(state.performer)} tekent!</h2><p>Bekijk de tekening en probeer de meme te raden.</p>`;
@@ -362,7 +374,7 @@ function game() {
       <h1>${state.you?.team === state.turn ? 'Jouw team is aan de beurt.' : teamName(state.turn) + ' is aan de beurt.'}</h1>
       <p>Beurt ${turnInMode} / ${state.teams.length}</p>
     </div>
-    <div class="game-grid">
+    <div class="game-grid ${state.host ? 'host-game-grid' : ''}">
       <section class="panel meme-panel ${reveal ? 'revealed' : ''}">
         <p class="eyebrow">${reveal ? (state.result.winner === null ? 'Verkeerd geplaatst' : 'Goed geplaatst') : state.isPerformer && state.phase === 'prepare' ? 'Privé voor jou' : 'De meme'}</p>
         ${memePrompt()}

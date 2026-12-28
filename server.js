@@ -103,9 +103,8 @@ function seat(room, data) {
 
 function gameDeck(teamCount) {
   const clips = shuffle(deck.filter(card => card.video));
-  const video = clips.splice(0, teamCount);
-  const drawing = shuffle([...clips, ...deck.filter(card => !card.video)]);
-  return [...video, ...drawing.slice(0, teamCount)];
+  // Both rounds require an embeddable media clip, without repeating a card.
+  return clips.slice(0, teamCount * modes.length);
 }
 
 function startRound(room) {
@@ -143,10 +142,8 @@ function memeUrl(card) {
 }
 
 function mayShowMemeQr(room, token) {
-  return room.phase === 'reveal'
-    || (room.mode === 'video' && ['place', 'challenge'].includes(room.phase))
-    || (room.mode === 'draw' && room.phase === 'prepare'
-      && (token === room.performer || token === room.host));
+  return room.mode === 'draw' && (room.phase === 'reveal'
+    || (room.phase === 'prepare' && token === room.performer));
 }
 
 function resolveRound(room) {
