@@ -173,7 +173,7 @@ function inviteLink() {
 
 function teamTiles(teams, showScore = false) {
   return `<div class="team-tiles">${teams.map(team => `<article class="team-tile team-${team.color}">
-    <h3><i></i>${teamName(team.id)}${showScore ? `<span>${team.cards.length - 2}</span>` : ''}</h3>
+    <h3><i></i>${teamName(team.id)}${showScore ? `<span>${team.cards.length} / ${state.targetCards}</span>` : ''}</h3>
     <p>${team.players.length ? team.players.map(safe).join(', ') : 'Wacht op spelers'}</p>
   </article>`).join('')}</div>`;
 }
@@ -206,7 +206,7 @@ function endScreen() {
   return `<section class="panel join-screen end-screen">
     <p class="eyebrow">Eindstand</p>
     <h1>${winners.length > 1 ? 'Gelijkspel!' : winners[0] + ' wint!'}</h1>
-    <p>${winners.length > 1 ? winners.join(' en ') + ' eindigen bovenaan.' : 'Met ' + (highest - 2) + ' verdiende ' + (highest === 3 ? 'kaart.' : 'kaarten.')}</p>
+    <p>${winners.length > 1 ? winners.join(' en ') + ' eindigen bovenaan.' : 'Met ' + highest + ' kaarten op de tijdlijn.'}</p>
     ${teamTiles([...state.teams].sort((a, b) => b.cards.length - a.cards.length), true)}
     <button class="primary" data-command="back">Terug naar start</button>
   </section>`;
@@ -275,7 +275,7 @@ function timeline() {
     if (you && hasPlaced && you.id !== team.id && winner !== you.id) hint += ' Je team is het herlegtoken kwijt.';
   }
   return `<section class="panel timeline-panel team-${team.color}">
-    <div class="timeline-heading"><div><p class="eyebrow">Tijdlijn</p><h2><i></i>${teamName(team.id)}</h2></div>
+    <div class="timeline-heading"><div><p class="eyebrow">Tijdlijn · ${team.cards.length} / ${state.targetCards} kaarten</p><h2><i></i>${teamName(team.id)}</h2></div>
       ${challenge || (state.phase === 'drawing' && !state.host) ? `<strong id="timer" class="timer" aria-label="${challenge ? 'Herlegtijd' : 'Tekentijd'} in seconden">${challenge ? 7 : 30}</strong>` : ''}
     </div>
     <p class="hint">${hint}</p>
@@ -285,7 +285,7 @@ function timeline() {
       ${slot(cards.length)}
     </div>
     ${canPlace ? `<button class="primary" data-command="lock" ${selection === null ? 'disabled' : ''}>Lock kaart <span aria-hidden="true">→</span></button>` : ''}
-    ${reveal && state.host ? `<button class="primary" data-command="next">${state.round === state.total ? 'Bekijk eindstand' : 'Volgende meme'} <span aria-hidden="true">→</span></button>` : ''}
+    ${reveal && state.host ? `<button class="primary" data-command="next">${state.gameOver ? 'Bekijk eindstand' : 'Volgende meme'} <span aria-hidden="true">→</span></button>` : ''}
   </section>`;
 }
 
@@ -377,9 +377,9 @@ function game() {
   const mode = modes.indexOf(state.mode);
   const turnInMode = (state.round - 1) % state.teams.length + 1;
   return `<section class="stage game">
-    <div class="stage-title"><p class="eyebrow">Ronde ${mode + 1} / ${modes.length} · ${modeLabels[mode]}</p>
+    <div class="stage-title"><p class="eyebrow">Ronde ${Math.floor((state.round - 1) / state.teams.length) + 1} · ${modeLabels[mode]}</p>
       <h1>${state.you?.team === state.turn ? 'Jouw team is aan de beurt.' : teamName(state.turn) + ' is aan de beurt.'}</h1>
-      <p>Beurt ${turnInMode} / ${state.teams.length}</p>
+      <p>Beurt ${turnInMode} / ${state.teams.length} · Eerste team met ${state.targetCards} kaarten wint</p>
     </div>
     <div class="game-grid ${state.host ? 'host-game-grid' : ''}">
       <section class="panel meme-panel ${reveal ? 'revealed' : ''}">
