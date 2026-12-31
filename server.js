@@ -5,6 +5,7 @@ const path = require('node:path');
 const QRCode = require('qrcode');
 const { cards: deck, playableCards } = require('./catalog');
 const modes = ['video', 'draw'];
+const targetCards = 10;
 const drawingMs = 30_000;
 const challengeMs = 7_000;
 
@@ -101,17 +102,18 @@ function seat(room, data) {
   return token;
 }
 
-function gameDeck(teamCount) {
-  const media = shuffle(playableCards(deck));
-  // Both rounds require visual media, without repeating a card.
-  return media.slice(0, teamCount * modes.length);
+function refillDeck(room) {
+  // Recycle only unawarded memes if the entire shuffled deck has been used.
+  const earned = new Set(room.teams.flatMap(team => team.cards.map(card => card.title).filter(Boolean)));
+  room.cards = shuffle(playableCards(deck).filter(card => !earned.has(card.title)));
 }
 
 function startRound(room) {
+  if (!room.cards.length) refillDeck(room);
   room.round++;
-  room.mode = modes[Math.floor((room.round - 1) / room.teams.length)];
+  room.mode = modes[Math.floor((room.round - 1) / room.teams.length) % modes.length];
   room.phase = room.mode === 'draw' ? 'choose' : 'place';
-  room.card = room.cards[room.round - 1];
+  room.card = room.cards.pop();
   room.performer = null;
   room.roundTimeline = room.teams[room.turn].cards.slice();
   room.placements = [];
@@ -158,6 +160,7 @@ function resolveRound(room) {
     team.cards.splice(awardedSlot, 0, { year, title });
     room.result.awardedSlot = awardedSlot;
     if (winner !== room.turn) team.tokens++;
+    if (team.cards.length >= targetCards) room.winningTeam = winner;
   }
   room.phase = 'reveal';
   publish(room);
@@ -177,7 +180,8 @@ function view(room, token) {
       ...team, players: [...room.players.values()].filter(player => player.team === team.id)
         .map(player => player.name),
     })),
-    phase: room.phase, turn: room.turn, round: room.round, total: room.cards?.length, mode: room.mode,
+    phase: room.phase, turn: room.turn, round: room.round, mode: room.mode,
+    targetCards, gameOver: room.winningTeam != null, winningTeam: room.winningTeam,
     performer: performer?.name, isPerformer,
     canShowMemeQr: Boolean(mayShowMemeQr(room, token) && memeUrl(room.card)),
     roundTimeline: room.roundTimeline, placements: room.placements,
@@ -200,7 +204,8 @@ function action(room, token, data) {
     check(host && room.phase === 'lobby', 409, 'Je kunt het spel nu niet starten.');
     check(room.teams.every(team => [...room.players.values()].filter(player => player.team === team.id).length >= 2),
       409, 'Elk team heeft minstens twee spelers nodig voor de tekenronde.');
-    room.cards = gameDeck(room.teams.length);
+    refillDeck(room);
+    check(room.cards.length > room.teams.length * (targetCards - 3), 409, 'Er zijn te weinig speelbare memes.');
     room.turn = 0;
     startRound(room);
   } else {
@@ -219,7 +224,7 @@ function action(room, token, data) {
       timer.unref();
     } else if (data.action === 'next') {
       check(host && room.phase === 'reveal', 409, 'De volgende ronde is nog niet beschikbaar.');
-      if (room.round < room.cards.length) {
+      if (room.winningTeam == null) {
         room.turn = (room.turn + 1) % room.teams.length;
         startRound(room);
       } else {
