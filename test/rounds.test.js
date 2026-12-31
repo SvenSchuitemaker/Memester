@@ -5,7 +5,7 @@ const { once } = require('node:events');
 const path = require('node:path');
 const QRCode = require('qrcode');
 
-test('two rounds, private preparation, 30-second drawing and meme QR', async t => {
+test('alternating turns until ten timeline cards, private drawing and meme QR', async t => {
   // Run the real HTTP server with a controllable clock; no waiting 30 seconds in CI.
   const child = spawn(process.execPath, ['-e', `
     const realNow = Date.now;
@@ -50,17 +50,21 @@ test('two rounds, private preparation, 30-second drawing and meme QR', async t =
   const qr = (token, round) => api(room + '/meme-qr?round=' + round, token);
   const started = await action(hostToken, 0, 'start');
   assert.equal(started.status, 200);
-  assert.equal(started.data.total, 4);
+  assert.equal(started.data.targetCards, 10);
+  assert.equal(started.data.gameOver, false);
+  const source = new Map(require('../spreadsheet-memes.json').map(card => [card.title, card.year]));
   const titles = new Set();
 
-  for (let round = 1; round <= 4; round++) {
+  for (let round = 1; round <= 40; round++) {
     const team = (round - 1) % 2;
     const [drawer, guesser] = players[team];
     const other = players[1 - team][0];
     let current = await state(hostToken);
     assert.equal(current.round, round);
     assert.equal(current.turn, team);
-    if (round <= 2) {
+    const video = Math.floor((round - 1) / 2) % 2 === 0;
+    let title = current.card.title;
+    if (video) {
       assert.equal(current.mode, 'video');
       assert.equal(current.phase, 'place');
       assert.ok(current.card.video || current.card.image);
@@ -79,6 +83,7 @@ test('two rounds, private preparation, 30-second drawing and meme QR', async t =
       const publicState = await state(guesser);
       assert.equal(privateState.phase, 'prepare');
       assert.ok(privateState.card.title);
+      title = privateState.card.title;
       assert.equal(privateState.card.year, undefined);
       assert.deepEqual(publicState.card, {});
       assert.equal(publicState.canShowMemeQr, false);
@@ -107,7 +112,11 @@ test('two rounds, private preparation, 30-second drawing and meme QR', async t =
       assert.equal((await state(guesser)).phase, 'place');
       assert.equal((await action(drawer, round, 'lock', 0)).status, 409);
     }
-    const locked = await action(guesser, round, 'lock', 0);
+    const year = source.get(title);
+    assert.ok(Number.isInteger(year), 'Every dealt meme comes from spreadsheet');
+    const index = current.roundTimeline.findIndex(card => card.year >= year);
+    const correctSlot = index < 0 ? current.roundTimeline.length : index;
+    const locked = await action(guesser, round, 'lock', round <= 4 ? 0 : correctSlot);
     assert.equal(locked.status, 200);
     assert.equal(locked.data.phase, 'challenge');
     if (round === 1) {
@@ -121,9 +130,19 @@ test('two rounds, private preparation, 30-second drawing and meme QR', async t =
     assert.ok(current.card.title && current.card.year);
     assert.ok(!titles.has(current.card.title));
     titles.add(current.card.title);
-    assert.equal((await qr(other, round)).status, round <= 2 ? 403 : 200);
-    assert.equal((await qr(hostToken, round)).status, round <= 2 ? 403 : 200);
-    assert.equal((await action(hostToken, round, 'next')).status, 200);
+    assert.equal((await qr(other, round)).status, video ? 403 : 200);
+    assert.equal((await qr(hostToken, round)).status, video ? 403 : 200);
+    if (round === 4) assert.equal(current.gameOver, false, 'Game continues past the old limit');
+    const next = await action(hostToken, round, 'next');
+    assert.equal(next.status, 200);
+    if (current.gameOver) {
+      assert.equal(current.teams[current.winningTeam].cards.length, 10);
+      assert.equal(current.result.winner, current.winningTeam);
+      assert.equal(next.data.phase, 'finished');
+      assert.equal((await action(hostToken, round, 'next')).status, 409);
+      break;
+    }
+    assert.notEqual(next.data.phase, 'finished');
   }
   assert.equal((await state(hostToken)).phase, 'finished');
 });
@@ -162,20 +181,20 @@ test('host embeds the video directly in round one; drawer controls a large host 
 
 test('spreadsheet catalog contains all rows and deals unique direct media', () => {
   const source = require('../spreadsheet-memes.json');
-  const { cards, playableCards, mergeCatalog } = require('../catalog');
+  const { cards, playableCards } = require('../catalog');
+  assert.deepEqual(cards, source);
+  assert.ok(!cards.some(card => /baby shark/i.test(card.title)));
   assert.equal(source.length, 245);
   assert.equal(source.filter(card => card.image).length, 29);
   assert.equal(source.filter(card => card.video).length, 203);
   const playable = playableCards(cards);
-  assert.ok(playable.length >= 231);
+  assert.equal(playable.length, 231);
   const keys = playable.map(card => card.video || card.image);
   assert.equal(new Set(keys).size, keys.length);
   assert.equal(playable.find(card => card.title === 'Mand!').year, 2019);
   assert.equal(playable.find(card => card.title === 'Rickroll – Never Gonna Give You Up').year, 1987);
   assert.ok(!playable.some(card => card.title === 'New Kids – Bounty in de frituur'));
   assert.ok(cards.some(card => card.title === 'New Kids – Bounty in de frituur'));
-  assert.equal(mergeCatalog([{title:'Meme!',year:2000,video:'abcdefghijk'}],
-    [{title:'Meme',year:1999,video:'different00'}]).length, 1);
 });
 
 test('direct images are rendered on the host and for the private drawer', () => {
