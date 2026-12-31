@@ -236,7 +236,7 @@ function timeline() {
     if (placement) {
       const owner = state.teams[placement.team];
       if (reveal && state.result.winner === owner.id && owner.id === team.id) return yearCard(state.card, true);
-      const mark = reveal ? (state.result.winner === owner.id ? '✓' : '×') : '?';
+      const mark = reveal ? (state.result.correctSlots.includes(index) ? '✓' : '×') : '?';
       const kind = owner.id === team.id ? 'Oorspronkelijke kaart' : 'Herlegging';
       const description = `${kind} van ${teamName(owner.id)} — ${label}${reveal ? (mark === '✓' ? ', goed' : ', fout') : ''}`;
       return `<span class="slot placed-card team-${owner.color}" role="img"
@@ -247,18 +247,18 @@ function timeline() {
       return `<button class="slot ${selected ? 'active-slot' : ''}" data-slot="${index}" aria-label="${label}"
         aria-pressed="${selected}">${selected ? '?' : '+'}</button>`;
     }
-    const correct = reveal && state.result.correctSlot === index;
+    const correct = reveal && state.result.correctSlots.includes(index);
     return `<span class="slot ${correct ? 'right-slot' : ''}" title="${label}"
       aria-label="${label}${correct ? ', juiste plek' : ''}">${correct ? '✓' : '·'}</span>`;
   };
   let hint = 'Wacht tot ' + teamName(team.id) + ' de kaart vastzet.';
-  if (canPlace) hint = 'Kies een vakje. Bij een gelijk jaartal leg je de kaart vóór dat jaar.';
+  if (canPlace) hint = 'Kies een vakje. Bij een gelijk jaartal mag je de kaart links of rechts naast dat jaar leggen.';
   if (state.phase === 'choose') hint = 'Kies eerst wie de meme tekent.';
   if (state.phase === 'prepare') hint = 'De tekenaar bekijkt de meme privé. De tijdlijn wordt na het tekenen actief.';
   if (state.phase === 'drawing') hint = 'De tekenaar heeft 30 seconden. Daarna mag het team de kaart plaatsen.';
   if (state.phase === 'place' && privateRound && activeTeam) {
     hint = state.isPerformer ? 'Je teamgenoten raden de meme en plaatsen de kaart.'
-      : 'Raad hardop welke meme het is en kies de juiste plek op de tijdlijn.';
+      : 'Raad hardop welke meme het is en kies de juiste plek. Bij hetzelfde jaartal mag links of rechts.';
   }
   if (challenge) {
     hint = 'Andere teams kunnen een vrij vakje kiezen.';
@@ -272,7 +272,12 @@ function timeline() {
     hint = winner === null ? 'Geen team heeft de kaart goed geplaatst.'
       : winner === team.id ? teamName(winner) + ' krijgt de kaart.'
       : teamName(winner) + ' krijgt de kaart en het herlegtoken terug.';
-    if (you && hasPlaced && you.id !== team.id && winner !== you.id) hint += ' Je team is het herlegtoken kwijt.';
+    if (you && hasPlaced && you.id !== team.id && winner !== you.id) {
+      const attempt = state.placements.find(placement => placement.team === you.id);
+      hint += state.result.correctSlots.includes(attempt.slot)
+        ? ' Je team lag ook goed en krijgt het herlegtoken terug.'
+        : ' Je team is het herlegtoken kwijt.';
+    }
   }
   return `<section class="panel timeline-panel team-${team.color}">
     <div class="timeline-heading"><div><p class="eyebrow">Tijdlijn · ${team.cards.length} / ${state.targetCards} kaarten</p><h2><i></i>${teamName(team.id)}</h2></div>

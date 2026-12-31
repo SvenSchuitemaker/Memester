@@ -114,7 +114,8 @@ test('alternating turns until ten timeline cards, private drawing and meme QR', 
     }
     const year = source.get(title);
     assert.ok(Number.isInteger(year), 'Every dealt meme comes from spreadsheet');
-    const index = current.roundTimeline.findIndex(card => card.year >= year);
+    // Prefer the rightmost valid slot, including right of equal-year cards.
+    const index = current.roundTimeline.findIndex(card => card.year > year);
     const correctSlot = index < 0 ? current.roundTimeline.length : index;
     const locked = await action(guesser, round, 'lock', round <= 4 ? 0 : correctSlot);
     assert.equal(locked.status, 200);
@@ -127,6 +128,11 @@ test('alternating turns until ten timeline cards, private drawing and meme QR', 
     await advance(7100);
     current = await state(hostToken);
     assert.equal(current.phase, 'reveal');
+    if (round > 4) {
+      assert.ok(current.result.correctSlots.includes(correctSlot));
+      assert.equal(current.result.winner, team);
+      assert.equal(current.result.awardedSlot, correctSlot);
+    }
     assert.ok(current.card.title && current.card.year);
     assert.ok(!titles.has(current.card.title));
     titles.add(current.card.title);
@@ -214,4 +220,61 @@ test('direct images are rendered on the host and for the private drawer', () => 
   assert.match(box.memePrompt(), /Begin tekenen/);
   box.state = { mode:'draw', phase:'prepare', host:true, performer:'Player', card:{} };
   assert.doesNotMatch(box.memePrompt(), /<img/);
+});
+
+test('equal-year slots all count; active team keeps chosen position and correct challengers get tokens back', () => {
+  const vm = require('node:vm');
+  const source = require('node:fs').readFileSync(path.join(__dirname, '../server.js'), 'utf8');
+  const box = { targetCards: 10, Date, publish: () => {} };
+  vm.createContext(box);
+  vm.runInContext(source.slice(source.indexOf('function insertionSlot('), source.indexOf('function advanceDrawing('))
+    + source.slice(source.indexOf('function resolveRound('), source.indexOf('function view(')), box);
+  const timeline = [{year: 2010}, {year: 2015, title: 'A'}, {year: 2015, title: 'B'}, {year: 2020}];
+  const slots = year => Array.from(box.validSlots(timeline, year));
+  assert.deepEqual(slots(2015), [1, 2, 3]);
+  assert.deepEqual(slots(2010), [0, 1]);
+  assert.deepEqual(slots(2020), [3, 4]);
+  assert.deepEqual(slots(2014), [1]);
+  assert.deepEqual(slots(2000), [0]);
+  assert.deepEqual(slots(2030), [4]);
+  function room(original, challenge) {
+    return { phase: 'challenge', deadline: 0, turn: 0, card: {year:2015,title:'Nieuw'},
+      roundTimeline: timeline, teams: [{cards:timeline.slice(), tokens:1}, {cards:[{year:2010},{year:2015}],tokens:0}],
+      placements: [{team:0,slot:original},{team:1,slot:challenge}] };
+  }
+  for(const [active,other] of [[1,3],[2,1],[3,2]]) {
+    const data=room(active,other);
+    box.resolveRound(data);
+    assert.equal(data.result.winner,0);
+    assert.equal(data.result.awardedSlot,active);
+    assert.equal(data.teams[0].cards[active].title,'Nieuw');
+    assert.equal(data.teams[1].cards.length,2);
+    assert.equal(data.teams[1].tokens,1);
+  }
+  const stolen=room(0,3);
+  box.resolveRound(stolen);
+  assert.equal(stolen.result.winner,1);
+  assert.equal(stolen.teams[1].cards.length,3);
+  assert.equal(stolen.teams[1].tokens,1);
+  const wrong=room(3,4);
+  box.resolveRound(wrong);
+  assert.equal(wrong.teams[1].tokens,0);
+});
+
+test('host and players show all correct slots and do not mark a valid challenge as wrong', () => {
+  const vm = require('node:vm');
+  const src = require('node:fs').readFileSync(path.join(__dirname, '../public/app.js'),'utf8');
+  const box = { state:null, safe:String, teamName:id=>'Team '+(id+1) };
+  vm.createContext(box);
+  vm.runInContext(src.slice(src.indexOf('function yearCard('),src.indexOf('function awardedTimeline(')),box);
+  const cards=[{year:2010},{year:2015},{year:2015}];
+  box.state={phase:'reveal',mode:'video',turn:0,host:false,you:{team:1},targetCards:10,
+    teams:[{id:0,color:'mint',cards},{id:1,color:'purple',cards,tokens:1}],
+    roundTimeline:cards,card:{year:2015,title:'Nieuw'},placements:[{team:0,slot:1},{team:1,slot:3}],
+    result:{winner:0,correctSlots:[1,2,3]}};
+  const html=box.timeline();
+  assert.match(html,/Herlegging van Team 2 — Na 2015, goed/);
+  assert.match(html,/Je team lag ook goed en krijgt het herlegtoken terug/);
+  assert.match(html,/right-slot[^>]*"[^>]*title="Tussen 2015 en 2015"/);
+  assert.doesNotMatch(html,/herlegtoken kwijt/);
 });

@@ -126,6 +126,17 @@ function insertionSlot(timeline, year) {
   return slot === -1 ? timeline.length : slot;
 }
 
+// Every slot that preserves nondecreasing chronological order is correct,
+// including all gaps before, between and after cards with the same year.
+function validSlots(timeline, year) {
+  const slots = [];
+  for (let slot = 0; slot <= timeline.length; slot++) {
+    if ((slot === 0 || timeline[slot - 1].year <= year)
+      && (slot === timeline.length || year <= timeline[slot].year)) slots.push(slot);
+  }
+  return slots;
+}
+
 function advanceDrawing(room) {
   if (room.phase !== 'drawing' || Date.now() < room.deadline) return;
   room.phase = 'place';
@@ -151,15 +162,21 @@ function mayShowMemeQr(room, token) {
 function resolveRound(room) {
   if (room.phase !== 'challenge' || Date.now() < room.deadline) return;
   const { year, title } = room.card;
-  const correctSlot = insertionSlot(room.roundTimeline, year);
-  const winner = room.placements.find(placement => placement.slot === correctSlot)?.team ?? null;
-  room.result = { correctSlot, winner };
+  const correctSlots = validSlots(room.roundTimeline, year);
+  const correctPlacements = room.placements.filter(placement => correctSlots.includes(placement.slot));
+  // The original placement is first, followed by challenges in arrival order.
+  // Award just one card, but refund every correct challenge.
+  const winningPlacement = correctPlacements[0];
+  const winner = winningPlacement?.team ?? null;
+  room.result = { correctSlots, winner };
+  for (const placement of correctPlacements) {
+    if (placement.team !== room.turn) room.teams[placement.team].tokens++;
+  }
   if (winner !== null) {
     const team = room.teams[winner];
-    const awardedSlot = insertionSlot(team.cards, year);
+    const awardedSlot = winner === room.turn ? winningPlacement.slot : insertionSlot(team.cards, year);
     team.cards.splice(awardedSlot, 0, { year, title });
     room.result.awardedSlot = awardedSlot;
-    if (winner !== room.turn) team.tokens++;
     if (team.cards.length >= targetCards) room.winningTeam = winner;
   }
   room.phase = 'reveal';
