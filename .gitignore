@@ -1,1 +1,4 @@
 node_modules/
+.memester-catalog-cache.json
+.memester-catalog-cache.json.tmp
+.env
