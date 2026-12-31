@@ -172,7 +172,7 @@
   {
     "title": "Grumpy Cat",
     "year": 2012,
-    "video": "INscMGmhmX4"
+    "image": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcS17tGThNGO41sKEI3iGzLnvY_PjAj3v-p0zPPMedaqgo0TWcOZQipS9WZ8&s=10"
   },
   {
     "title": "Doge – Such Wow",
@@ -277,7 +277,7 @@
   {
     "title": "Is This a Pigeon?",
     "year": 2018,
-    "video": "6cJSFhe3wno"
+    "image": "https://imgix.ranker.com/user_node_img/50139/1002769644/original/1002769644-photo-u-1087803651"
   },
   {
     "title": "Change My Mind",
@@ -1211,5 +1211,10 @@
     "title": "Om koekjes te rapsen en kaas",
     "year": 2015,
     "video": "iNWo_zz3ggs"
+  },
+  {
+    "title": "Heet je echt Hedwig?! (Ik heet Ludwig)",
+    "year": 2024,
+    "video": "AIhVlry8eI4"
   }
 ]
