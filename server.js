@@ -3,7 +3,8 @@ const { randomInt, randomUUID } = require('node:crypto');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
 const QRCode = require('qrcode');
-const { cards: deck, playableCards } = require('./catalog');
+const { createCatalog } = require('./live-catalog');
+const catalog = createCatalog();
 const modes = ['video', 'draw'];
 const targetCards = 10;
 const drawingMs = 30_000;
@@ -105,7 +106,7 @@ function seat(room, data) {
 function refillDeck(room) {
   // Recycle only unawarded memes if the entire shuffled deck has been used.
   const earned = new Set(room.teams.flatMap(team => team.cards.map(card => card.title).filter(Boolean)));
-  room.cards = shuffle(playableCards(deck).filter(card => !earned.has(card.title)));
+  room.cards = shuffle(room.catalog.filter(card => !earned.has(card.title)));
 }
 
 function startRound(room) {
@@ -214,15 +215,21 @@ function view(room, token) {
   };
 }
 
-function action(room, token, data) {
+async function action(room, token, data) {
   const host = room.host === token;
   const you = room.players.get(token);
   if (data.action === 'start') {
     check(host && room.phase === 'lobby', 409, 'Je kunt het spel nu niet starten.');
     check(room.teams.every(team => [...room.players.values()].filter(player => player.team === team.id).length >= 2),
       409, 'Elk team heeft minstens twee spelers nodig voor de tekenronde.');
+    const cards = await catalog.load();
+    // The host may have closed the lobby or another start may have finished during the fetch.
+    check(rooms.get(room.code) === room && room.phase === 'lobby', 409, 'Je kunt het spel nu niet starten.');
+    check(room.teams.every(team => [...room.players.values()].filter(player => player.team === team.id).length >= 2),
+      409, 'Elk team heeft minstens twee spelers nodig voor de tekenronde.');
+    check(cards.length > room.teams.length * (targetCards - 3), 409, 'Er zijn te weinig speelbare memes.');
+    room.catalog = cards;
     refillDeck(room);
-    check(room.cards.length > room.teams.length * (targetCards - 3), 409, 'Er zijn te weinig speelbare memes.');
     room.turn = 0;
     startRound(room);
   } else {
@@ -336,7 +343,7 @@ const server = createServer(async (req, res) => {
       const data = await readJson(req);
       advanceDrawing(room);
       resolveRound(room);
-      action(room, token, data);
+      await action(room, token, data);
       return json(res, 200, view(room, token));
     }
     if (req.method === 'GET' && endpoint === 'state') {
