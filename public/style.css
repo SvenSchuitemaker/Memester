@@ -186,10 +186,68 @@ button.slot:not(.active-slot):hover:not(:disabled) { background: #3e4837; color:
 .meme-qr .qr { width: min(200px, 100%); }
 .meme-panel > .primary { margin-top: .75rem; }
 
-/* Geef de meme en tekenklok op het grote scherm de ruimte. */
-.host-game-grid { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
 .drawing-countdown { display: grid; justify-items: center; gap: .5rem; margin: 1.5rem 0; }
 .host-drawing-timer { width: clamp(130px, 22vw, 220px); height: auto; aspect-ratio: 1; font-size: clamp(3rem, 8vw, 5rem); font-variant-numeric: tabular-nums; }
-@media (max-width: 690px) { .host-game-grid { grid-template-columns: minmax(0, 1fr); } }
-
 .meme-image { display: block; width: 100%; max-height: 55vh; object-fit: contain; border-radius: 10px; }
+
+/* Host: reserve the full width for the public timeline, beneath the prompt. */
+main:has(.host-game-grid) { width: min(1840px, calc(100% - 2rem)); padding: 24px 0; }
+.game:has(.host-game-grid) {
+  display: flex; flex-direction: column; min-height: calc(100dvh - 116px);
+}
+.game:has(.host-game-grid) .stage-title { margin-bottom: 1rem; }
+.game:has(.host-game-grid) .stage-title h1 { font-size: clamp(2rem, 4vw, 3.5rem); max-width: none; }
+.host-game-grid {
+  flex: 1; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto;
+  align-items: start; gap: .85rem;
+}
+.host-game-grid > .meme-panel {
+  width: min(100%, 800px); justify-self: center; align-self: center;
+  min-height: 0; padding: 1rem;
+}
+.host-game-grid > div { min-width: 0; align-self: end; }
+.host-game-grid .timeline-panel, .host-game-grid .awarded-timeline { padding: clamp(.85rem, 1.7vw, 1.5rem); }
+.host-game-grid iframe { width: min(100%, 64vh, 760px); }
+.host-game-grid .meme-image { max-height: 36vh; }
+.host-game-grid .drawing-countdown { margin: .75rem 0; }
+.host-game-grid .host-drawing-timer { width: clamp(100px, 23vh, 220px); }
+.host-game-grid .meme-qr .qr { width: min(144px, 100%); }
+.host-game-grid .meme-qr { margin: .5rem 0; }
+.host-game-grid .timeline {
+  justify-content: safe center; align-items: stretch; gap: clamp(2px, .3vw, 6px);
+  margin: .65rem 0; min-height: 0;
+}
+.host-game-grid .slot {
+  flex: 0 0 clamp(16px, 1.8vw, 32px); align-self: center; min-width: 0;
+}
+.host-game-grid .year-card {
+  flex: 1 1 0; min-width: 0; max-width: 140px; min-height: 88px;
+}
+.host-game-grid .year-card strong { font-size: clamp(1rem, 1.65vw, 1.6rem); }
+.host-game-grid .year-card span { font-size: clamp(.65rem, .8vw, .78rem); }
+.host-game-grid .timeline-panel > .primary { width: min(100%, 320px); margin-left: auto; }
+/* Smaller host devices retain a scrollable row rather than unreadably tiny cards. */
+@media (max-width: 760px) {
+  .game:has(.host-game-grid) { min-height: 0; }
+  .host-game-grid .year-card { flex: 0 0 72px; }
+  .host-game-grid .slot { flex-basis: 30px; }
+}
+
+
+/* Keep both the prompt and the complete row in view on laptop-height displays. */
+@media (min-width: 761px) and (max-height: 850px) {
+  main:has(.host-game-grid) { padding: 12px 0; }
+  .game:has(.host-game-grid) { min-height: calc(100dvh - 92px); }
+  .game:has(.host-game-grid) .stage-title { margin-bottom: .6rem; }
+  .game:has(.host-game-grid) .stage-title h1 { font-size: clamp(1.8rem, 3vw, 2.5rem); margin: .25rem 0 .4rem; }
+  .host-game-grid { gap: .6rem; }
+  .host-game-grid > .meme-panel { padding: .75rem; }
+  .host-game-grid iframe { width: min(100%, 49vh, 760px); }
+  .host-game-grid .meme-image { max-height: 29vh; }
+  .host-game-grid .drawing-countdown { margin: .5rem 0; }
+  .host-game-grid .host-drawing-timer { width: clamp(100px, 17vh, 155px); font-size: clamp(2.5rem, 6vh, 3.5rem); }
+  .host-game-grid .timeline-panel, .host-game-grid .awarded-timeline { padding: .75rem; }
+  .host-game-grid .timeline-heading { min-height: 40px; }
+  .host-game-grid .timeline { margin: .4rem 0; padding-block: .2rem .4rem; }
+  .host-game-grid .year-card { min-height: 78px; }
+}
